@@ -136,6 +136,17 @@ export async function createBrowserUseRun(payload: {
   })
 }
 
+export type ProviderStatus = {
+  configured: boolean
+  provider: string
+  required: string
+  message: string | null
+}
+
+export async function getProviderStatus(model: string): Promise<ProviderStatus> {
+  return request<ProviderStatus>(`/api/browser-use/runs/provider-status?model=${encodeURIComponent(model)}`)
+}
+
 export async function getBrowserUseRun(runId: string): Promise<BrowserUseRun> {
   return request<BrowserUseRun>(`/api/browser-use/runs/${runId}`)
 }

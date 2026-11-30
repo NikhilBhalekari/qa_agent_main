@@ -16,7 +16,7 @@ from .artifacts import save_gif_artifact, save_screenshot_artifact
 
 
 def _build_llm(model_name: str) -> Any:
-    """Return the appropriate LangChain chat model based on the model name.
+    """Return the browser-use chat model appropriate for the model name.
 
     Provider selection logic:
     - ``gemini-*``  → Google Gemini via GOOGLE_API_KEY
@@ -27,14 +27,16 @@ def _build_llm(model_name: str) -> Any:
     model_lower = model_name.lower()
 
     if model_lower.startswith('gemini'):
-        from langchain_google_genai import ChatGoogleGenerativeAI
+        from browser_use.llm.google.chat import ChatGoogle
+
         api_key = os.getenv('GOOGLE_API_KEY')
         if not api_key:
             raise RuntimeError('GOOGLE_API_KEY is required for Gemini models')
-        return ChatGoogleGenerativeAI(model=model_name, google_api_key=api_key)
+        return ChatGoogle(model=model_name, api_key=api_key)
 
     if model_lower.startswith('claude'):
-        from langchain_anthropic import ChatAnthropic
+        from browser_use.llm.anthropic.chat import ChatAnthropic
+
         api_key = os.getenv('ANTHROPIC_API_KEY')
         if not api_key:
             raise RuntimeError('ANTHROPIC_API_KEY is required for Claude models')
@@ -45,13 +47,14 @@ def _build_llm(model_name: str) -> Any:
     openai_api_key = os.getenv('OPENAI_API_KEY')
 
     if azure_api_key:
-        from langchain_openai import AzureChatOpenAI
+        from browser_use.llm.azure.chat import ChatAzureOpenAI
+
         azure_endpoint = os.getenv('AZURE_OPENAI_ENDPOINT')
         if not azure_endpoint:
             raise RuntimeError('AZURE_OPENAI_ENDPOINT is required when AZURE_OPENAI_API_KEY is set')
         api_version = os.getenv('AZURE_OPENAI_API_VERSION', '2024-12-01-preview')
         azure_deployment = os.getenv('AZURE_OPENAI_DEPLOYMENT_NAME', model_name)
-        return AzureChatOpenAI(
+        return ChatAzureOpenAI(
             model=model_name,
             azure_deployment=azure_deployment,
             azure_endpoint=azure_endpoint,
@@ -60,13 +63,75 @@ def _build_llm(model_name: str) -> Any:
         )
 
     if openai_api_key:
-        from langchain_openai import ChatOpenAI
+        from browser_use.llm.openai.chat import ChatOpenAI
+
         return ChatOpenAI(model=model_name, api_key=openai_api_key)
 
     raise RuntimeError(
         'No API key found for OpenAI/GPT models. '
         'Set AZURE_OPENAI_API_KEY (Azure OpenAI) or OPENAI_API_KEY (OpenAI).'
     )
+
+
+def get_provider_status(model_name: str) -> dict[str, Any]:
+    """Return provider readiness without exposing credentials."""
+    model_lower = model_name.lower()
+
+    if model_lower.startswith('gemini'):
+        configured = bool(os.getenv('GOOGLE_API_KEY'))
+        return {
+            'configured': configured,
+            'provider': 'Google Gemini',
+            'required': 'GOOGLE_API_KEY',
+            'message': None if configured else 'Set GOOGLE_API_KEY in backend/.env, then restart the backend.',
+        }
+
+    if model_lower.startswith('claude'):
+        configured = bool(os.getenv('ANTHROPIC_API_KEY'))
+        return {
+            'configured': configured,
+            'provider': 'Anthropic',
+            'required': 'ANTHROPIC_API_KEY',
+            'message': None if configured else 'Set ANTHROPIC_API_KEY in backend/.env, then restart the backend.',
+        }
+
+    azure_configured = bool(os.getenv('AZURE_OPENAI_API_KEY'))
+    openai_configured = bool(os.getenv('OPENAI_API_KEY'))
+    configured = azure_configured or openai_configured
+    if azure_configured and not os.getenv('AZURE_OPENAI_ENDPOINT'):
+        configured = False
+        required = 'AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT'
+        message = 'Set AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT in backend/.env, then restart the backend.'
+    elif openai_configured:
+        required = 'OPENAI_API_KEY'
+        message = None
+    elif azure_configured:
+        required = 'AZURE_OPENAI_API_KEY'
+        message = 'Set AZURE_OPENAI_ENDPOINT in backend/.env, then restart the backend.'
+    else:
+        required = 'OPENAI_API_KEY or AZURE_OPENAI_API_KEY'
+        message = 'Set OPENAI_API_KEY or AZURE_OPENAI credentials in backend/.env, then restart the backend.'
+
+    return {
+        'configured': configured,
+        'provider': 'Azure OpenAI' if azure_configured and configured else 'OpenAI',
+        'required': required,
+        'message': message,
+    }
+
+
+def _agent_failure(result: Any) -> str | None:
+    """Return a failure when browser-use did not explicitly finish successfully."""
+    is_successful = getattr(result, 'is_successful', None)
+    if callable(is_successful) and is_successful() is True:
+        return None
+
+    errors = getattr(result, 'errors', None)
+    if callable(errors):
+        error = next((message for message in errors() if message), None)
+        if error:
+            return str(error)
+    return 'Browser agent did not complete the task successfully.'
 
 
 async def run_browser_use_task(run_id: str) -> None:
@@ -126,7 +191,12 @@ async def run_browser_use_task(run_id: str) -> None:
             agent = Agent(task=task_text, llm=llm, browser_profile=browser_profile,
                           register_new_step_callback=on_step)
             result = await agent.run()
+        failure = _agent_failure(result)
+        if failure:
+            raise RuntimeError(failure)
         final_result = result.final_result() if hasattr(result, 'final_result') else str(result)
+        if not final_result:
+            raise RuntimeError('Browser agent completed without returning a final result.')
 
         with SessionLocal() as db:
             run = db.get(BrowserUseRunModel, run_id)

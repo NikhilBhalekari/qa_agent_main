@@ -7,10 +7,12 @@ import {
   API_BASE_URL,
   cancelBrowserUseRun,
   createBrowserUseRun,
+  getProviderStatus,
   listRunArtifacts,
   type BrowserUseRun,
   type BrowserUseRunStatus,
   type RunArtifact,
+  type ProviderStatus,
 } from '../lib/api'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -163,6 +165,7 @@ export function ManualTestRunner() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [runState, setRunState] = useState<RunState | null>(null)
+  const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(null)
   const esRef = useRef<EventSource | null>(null)
   const logEndRef = useRef<HTMLDivElement>(null)
 
@@ -174,6 +177,12 @@ export function ManualTestRunner() {
   }, [runState?.steps.length])
 
   useEffect(() => () => { esRef.current?.close() }, [])
+
+  useEffect(() => {
+    getProviderStatus(model)
+      .then(setProviderStatus)
+      .catch(() => setProviderStatus(null))
+  }, [model])
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -283,9 +292,16 @@ export function ManualTestRunner() {
           <p className="text-xs text-muted-foreground">Azure OpenAI and OpenAI both use the same GPT model names. Provider is selected via env vars.</p>
         </div>
 
+        {providerStatus && !providerStatus.configured && (
+          <div className="flex items-start gap-2 p-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-md">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{providerStatus.message}</span>
+          </div>
+        )}
+
         <div className="flex items-center gap-3 pt-1">
           {!isActive && (
-            <Button type="submit" disabled={isSubmitting || !task.trim()}>
+            <Button type="submit" disabled={isSubmitting || !task.trim() || providerStatus?.configured === false}>
               {isSubmitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Starting…</> : <><Play className="w-4 h-4 mr-2" />Run Test</>}
             </Button>
           )}

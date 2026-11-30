@@ -9,15 +9,23 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import BrowserUseRunModel, RunArtifactModel, RunStatus
 from ..schemas import BrowserUseRun, BrowserUseRunCreate, RunArtifact, RunReport
-from ..services.runner import create_browser_use_run
+from ..services.runner import create_browser_use_run, get_provider_status
 from ..state import RUN_EVENTS, RUN_TASKS
 from ..utils import utc_now
 
 router = APIRouter(prefix='/api/browser-use/runs', tags=['runs'])
 
 
+@router.get('/provider-status')
+def provider_status(model: str = Query(default='gpt-5.4')) -> dict:
+    return get_provider_status(model)
+
+
 @router.post('', response_model=BrowserUseRun)
 async def create_run_endpoint(payload: BrowserUseRunCreate, db: Session = Depends(get_db)) -> BrowserUseRun:
+    provider = get_provider_status(payload.model)
+    if not provider['configured']:
+        raise HTTPException(status_code=503, detail=provider['message'])
     run = await create_browser_use_run(payload=payload, db=db)
     return BrowserUseRun.model_validate(run)
 
