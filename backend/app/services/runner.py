@@ -1,6 +1,7 @@
 """Core browser-use execution logic and run-creation helpers."""
 
 import asyncio
+import logging
 import os
 from typing import Any
 from uuid import uuid4
@@ -13,6 +14,8 @@ from ..schemas import BrowserUseRunCreate
 from ..state import BROWSER_SEMAPHORE, RUN_TASKS, SUITE_RUN_TASKS, RUN_EVENTS
 from ..utils import utc_now
 from .artifacts import save_gif_artifact, save_screenshot_artifact
+
+logger = logging.getLogger(__name__)
 
 
 def _build_llm(model_name: str) -> Any:
@@ -134,6 +137,12 @@ def _agent_failure(result: Any) -> str | None:
     return 'Browser agent did not complete the task successfully.'
 
 
+def _exception_message(exc: Exception) -> str:
+    """Return a useful message even for exceptions with an empty string value."""
+    message = str(exc).strip()
+    return message or f'{type(exc).__name__} (empty exception message)'
+
+
 async def run_browser_use_task(run_id: str) -> None:
     """Background task: executes a single browser-use run end-to-end."""
     from ..database import SessionLocal
@@ -219,6 +228,8 @@ async def run_browser_use_task(run_id: str) -> None:
             await queue.put(None)  # sentinel
 
     except Exception as exc:
+        error_message = _exception_message(exc)
+        logger.exception('Browser-use run %s failed', run_id)
         with SessionLocal() as db:
             run = db.get(BrowserUseRunModel, run_id)
             if run is None:
@@ -227,14 +238,14 @@ async def run_browser_use_task(run_id: str) -> None:
                 return
 
             run.status = RunStatus.failed
-            run.error = str(exc)
+            run.error = error_message
             run.finished_at = utc_now()
             run.updated_at = utc_now()
             db.commit()
 
         queue = RUN_EVENTS.get(run_id)
         if queue is not None:
-            await queue.put({'type': 'error', 'status': 'failed', 'message': str(exc)})
+            await queue.put({'type': 'error', 'status': 'failed', 'message': error_message})
             await queue.put(None)  # sentinel
     finally:
         RUN_TASKS.pop(run_id, None)
