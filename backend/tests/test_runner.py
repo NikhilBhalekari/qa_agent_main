@@ -1,6 +1,11 @@
+import asyncio
+
 from types import SimpleNamespace
 
+import pytest
+
 from app.services.runner import _agent_failure, _build_llm, _exception_message
+from app.uvicorn_loop import loop_factory
 
 
 def test_build_llm_returns_browser_use_google_model(monkeypatch):
@@ -36,3 +41,17 @@ def test_exception_message_falls_back_to_type_for_empty_message():
 
 def test_exception_message_preserves_existing_message():
     assert _exception_message(RuntimeError('browser startup failed')) == 'browser startup failed'
+
+
+def test_windows_loop_factory_supports_browser_subprocesses(monkeypatch):
+    proactor_event_loop = getattr(asyncio, 'ProactorEventLoop', None)
+    if proactor_event_loop is None:
+        pytest.skip('Windows Proactor event loop is not available')
+
+    monkeypatch.setattr('app.uvicorn_loop.sys.platform', 'win32')
+    loop = loop_factory(use_subprocess=True)()
+    try:
+        assert isinstance(loop, proactor_event_loop)
+        assert type(loop)._make_subprocess_transport is not asyncio.BaseEventLoop._make_subprocess_transport
+    finally:
+        loop.close()

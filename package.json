@@ -6,7 +6,7 @@
   "scripts": {
     "install:all": "pnpm install && cd backend && uv sync --all-extras",
     "dev:frontend": "pnpm --filter frontend dev",
-    "dev:backend": "cd backend && uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+    "dev:backend": "cd backend && uv run uvicorn app.main:app --loop app.uvicorn_loop:loop_factory --reload --host 0.0.0.0 --port 8000",
     "dev": "concurrently \"pnpm dev:backend\" \"pnpm dev:frontend\"",
     "build:frontend": "pnpm --filter frontend build",
     "build": "pnpm build:frontend",

@@ -259,6 +259,10 @@ Open:
 
 In local mode, the Vite dev server proxies API and artifact requests to the backend.
 
+### Manual development setup on Windows
+
+See [start.md](start.md) for manual Windows development setup and separate frontend/backend startup instructions.
+
 ---
 
 ## Run with Docker
