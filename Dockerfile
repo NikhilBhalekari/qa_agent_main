@@ -3,7 +3,7 @@ FROM node:24-alpine AS frontend-builder
 WORKDIR /app
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY frontend/package.json ./frontend/
-RUN corepack enable pnpm && pnpm install --frozen-lockfile
+RUN corepack enable pnpm && corepack prepare pnpm@10.34.9 --activate && pnpm install --frozen-lockfile
 COPY frontend ./frontend
 WORKDIR /app/frontend
 RUN pnpm build
@@ -27,6 +27,7 @@ ENV PATH="/app/backend/.venv/bin:$PATH"
 COPY backend ./backend
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 ENV ENV=prod
+ENV BROWSER_HEADLESS=true
 ENV PYTHONUNBUFFERED=1
 
 # Install Chromium and its system dependencies directly (browser-use finds /usr/bin/chromium)

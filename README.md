@@ -201,7 +201,7 @@ See [backend/.env.example](backend/.env.example) for the full environment templa
 ### 1. Clone the repo
 
 ```bash
-git clone https://github.com/jimmytoan/qa-agent.git
+git clone https://github.com/NikhilBhalekari/qa_agent_main.git
 cd qa-agent
 ```
 
@@ -268,19 +268,32 @@ See [start.md](start.md) for manual Windows development setup and separate front
 ## Run with Docker
 
 ```bash
-docker build -t qa-agent .
+docker network create qa-agent
 
-docker run --rm -p 8000:8000 \
-  -e DATABASE_URL=postgresql+psycopg://user:password@host:5432/qa_agent \
+docker run -d --name qa-agent-postgres --network qa-agent \
+  -e POSTGRES_USER=qa_agent \
+  -e POSTGRES_PASSWORD=qa_agent_local_dev \
+  -e POSTGRES_DB=qa_agent \
+  -v qa-agent-postgres-data:/var/lib/postgresql/data \
+  postgres:16-alpine
+
+docker build --build-arg ENV=example -t qa-agent .
+
+docker run --rm --name qa-agent --network qa-agent -p 8000:8000 \
+  -e DATABASE_URL=postgresql+psycopg://qa_agent:qa_agent_local_dev@qa-agent-postgres:5432/qa_agent \
   -e OPENAI_API_KEY=your_key_here \
+  -e BROWSER_HEADLESS=true \
   qa-agent
 ```
+
+The PostgreSQL password above is for local development only; replace it in both commands and use a real provider API key. To use a database outside Docker, set `DATABASE_URL` to a hostname reachable from the container (not `localhost`).
 
 The container:
 
 - runs Alembic migrations on startup
 - serves the backend API
 - serves the built frontend on port `8000`
+- uses a named volume to preserve PostgreSQL data between container restarts
 
 ---
 

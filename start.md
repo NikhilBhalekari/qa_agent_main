@@ -57,7 +57,8 @@ Open a PowerShell terminal:
 
 ```powershell
 cd C:\path\to\qa-agent\backend
-uv run uvicorn app.main:app --loop app.uvicorn_loop:loop_factory --reload --host 0.0.0.0 --port 8000
+
+
 ```
 
 The backend API is at http://localhost:8000. Health check: http://localhost:8000/api/health. Interactive API docs: http://localhost:8000/docs.

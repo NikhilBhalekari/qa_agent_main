@@ -9,6 +9,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..models import BrowserUseRunModel, RunStatus, SuiteRunModel, SuiteRunStatus, TestCaseModel, TestStepModel, SuiteModel
 from ..schemas import BrowserUseRunCreate
 from ..state import BROWSER_SEMAPHORE, RUN_TASKS, SUITE_RUN_TASKS, RUN_EVENTS
@@ -171,8 +172,7 @@ async def run_browser_use_task(run_id: str) -> None:
 
         llm = _build_llm(model_name)
 
-        headless = os.getenv('BROWSER_HEADLESS', 'false').lower() in ('1', 'true', 'yes')
-        browser_profile = BrowserProfile(headless=headless)
+        browser_profile = BrowserProfile(headless=settings.browser_headless)
 
         queue = RUN_EVENTS.get(run_id)
 
